@@ -208,6 +208,18 @@ let GAP_MAX_LATE = 1.0;      // longest gap between obstacles on the same track,
 let LANE_GAP_LATE = 0.42;    // least time between obstacles on different tracks, at the very end
 let SWAP_GAP_LATE = 1.2;     // seconds of empty track before a switch, at the very end
 
+// Endless phase: after the late tightening, the real challenge keeps rising slowly, then holds
+// at floors a skilled human can still handle. Speed creeps a little too, mostly for the feel.
+let ENDLESS_S = 240;         // seconds (after the late tightening ends) to reach the floors
+let V_MAX = 14;              // speed at the very end (kept well within the camera's zoom-out limit)
+let LOOK_AHEAD_MIN = 1.6;    // warning time at the very end, in seconds
+let SWAP_GAP_MIN = 0.9;      // clear track before a switch at the very end, in seconds
+let LANE_GAP_MIN = 0.36;     // least time between obstacles on different tracks at the very end
+let SETTLE_S_MIN = 0.8;      // calm stretch after a switch at the very end
+let SETTLE_GAP_MIN = 0.55;   // gap between tracks during that calm stretch at the very end
+let QUICK_MAX = 0.35;        // share of quick segments at the very end (0.2 before)
+let FAKE_MAX = 0.3;          // share of fake switches at the very end (0.2 before)
+
 // Skilled players: a higher best score makes the game reach its peak sooner, but the peak
 // itself is the same for everyone, so a new record never makes the game harder overall.
 let SKILL_FROM = 300;        // best score (m) where the faster ramp begins
@@ -267,7 +279,7 @@ function resize() {
 function layout() {
   // Zoom so the track ahead always shows LOOK_AHEAD_S seconds at the current speed.
   // The camera pulls back as the game speeds up, so warning time stays the same.
-  const ahead = LOOK_AHEAD_S * speed + 1.2;
+  const ahead = lerp(LOOK_AHEAD_S, LOOK_AHEAD_MIN, endlessT()) * speed + 1.2;
   const near = H / (2 * LANE_U);
   const far = Math.min(near, clamp(Math.min(W, H) * MIN_UNIT_FRAC, 13, 40));
   for (let k = 0; k < 2; k++) {
@@ -292,6 +304,8 @@ let deadT = 0, hit = null, overT = 0, scorePulse = 0, lastMile = 0;
 let paused = false, countdown = 0, usingKeys = false, mismatch = false;
 let rate = 1;               // how fast difficulty rises this run (set from the best score when a run starts)
 const rampT = () => time * rate;   // the difficulty clock
+// 0 until the late tightening ends, then rises to 1 over ENDLESS_S
+const endlessT = () => clamp((rampT() - RAMP_S - LATE_RAMP_S) / ENDLESS_S, 0, 1);
 const COUNT_STEP = 0.5;    // each number of the resume countdown, in seconds
 const seen = { hop: false, roll: false, swaps: 0 };
 
@@ -342,26 +356,28 @@ function genSegment() {
   }
   const d = Math.min(1, rampT() / RAMP_S);
   const d2 = clamp((rampT() - RAMP_S) / LATE_RAMP_S, 0, 1);   // 0 until RAMP_S, then rises to 1
+  const d3 = endlessT();                                    // endless phase, after the late tightening
   const floor = Math.max(JT, RT) + RECOVER_S + 0.1;        // always time to finish a move and recover
   const gmin = Math.max(lerp(1.0, 0.72, d), floor);
-  const gmax = Math.max(lerp(lerp(1.9, 1.25, d), GAP_MAX_LATE, d2), floor + 0.1);
+  const gmax = Math.max(lerp(lerp(lerp(1.9, 1.25, d), GAP_MAX_LATE, d2), floor + 0.1, d3), floor + 0.1);
 
   // Each segment picks a shape, so the rhythm between switches keeps changing.
   //   mixed:     both tracks busy, each with its own pace and occasional rests
   //   lopsided:  one track busy, the other quiet (several obstacles in a row on one track)
   //   quick:     a short burst of one or two obstacles per track, then an early switch
   const r = Math.random();
-  const shape = (gen.n >= 2 && r < 0.2) ? 'quick' : (r < 0.55 ? 'mixed' : 'lopsided');
+  const quickP = lerp(0.2, QUICK_MAX, d3);
+  const shape = (gen.n >= 2 && r < quickP) ? 'quick' : (r < quickP + 0.35 ? 'mixed' : 'lopsided');
   const dur = shape === 'quick' ? rnd(1.5, 2.3) : lerp(rnd(3.4, 7), rnd(2.4, 5.2), d);
   const pace = shape === 'lopsided'
     ? (Math.random() < 0.5 ? [rnd(0.85, 1.0), rnd(1.7, 2.4)] : [rnd(1.7, 2.4), rnd(0.85, 1.0)])
     : [rnd(0.85, 1.3), rnd(0.85, 1.3)];
   const restChance = shape === 'mixed' ? 0.22 : 0.1;       // a track occasionally skips a beat
 
-  const sep = lerp(lerp(LANE_GAP_START, LANE_GAP_END, d), LANE_GAP_LATE, d2) * v;   // never crowd both tracks at once
+  const sep = lerp(lerp(lerp(LANE_GAP_START, LANE_GAP_END, d), LANE_GAP_LATE, d2), LANE_GAP_MIN, d3) * v;   // never crowd both tracks at once
   const start = gen.x, end = start + dur * v;
-  const settleEnd = start + lerp(SETTLE_S_START, SETTLE_S_END, d) * v;   // calmer stretch right after a switch
-  const settleGap = lerp(SETTLE_GAP_START, SETTLE_GAP_END, d) * v;
+  const settleEnd = start + lerp(lerp(SETTLE_S_START, SETTLE_S_END, d), SETTLE_S_MIN, d3) * v;   // calmer stretch right after a switch
+  const settleGap = lerp(lerp(SETTLE_GAP_START, SETTLE_GAP_END, d), SETTLE_GAP_MIN, d3) * v;
   const sepAt = (x) => x < settleEnd ? Math.max(sep, settleGap) : sep;
   const gapFor = (l) => {
     let gap = rnd(gmin, gmax) * pace[l];
@@ -380,8 +396,8 @@ function genSegment() {
   }
   // Clear stretch after every segment: this is the safe window for a swap.
   const lastOb = Math.max(lastX[0], lastX[1], start);
-  gen.x = lastOb + lerp(lerp(SWAP_GAP_START, SWAP_GAP_END, d), SWAP_GAP_LATE, d2) * v;
-  const fake = gen.n >= 2 && !gen.lastFake && Math.random() < 0.2;   // some clear stretches do not switch
+  gen.x = lastOb + lerp(lerp(lerp(SWAP_GAP_START, SWAP_GAP_END, d), SWAP_GAP_LATE, d2), SWAP_GAP_MIN, d3) * v;
+  const fake = gen.n >= 2 && !gen.lastFake && Math.random() < lerp(0.2, FAKE_MAX, d3);   // some clear stretches do not switch
   if (!fake) gen.types.reverse();
   gen.lastFake = fake; gen.n++;
 }
@@ -432,7 +448,7 @@ function update(dt) {
   if (countdown > 0) { countdown -= dt; return; }
 
   time += dt;
-  speed = V0 + (V1 - V0) * (1 - Math.exp(-rampT() / TAU));
+  speed = V0 + (V1 - V0) * (1 - Math.exp(-rampT() / TAU)) + (V_MAX - V1) * endlessT();
   dist += speed * dt;
   score = Math.floor(dist);
   if (score >= lastMile + 100) { lastMile += 100; scorePulse = 1; sfx('mile'); }
@@ -951,6 +967,15 @@ function setupTuning() {
       ['Gap between tracks while calm, start', 'SETTLE_GAP_START', 0.1, 2.5, 0.05, () => SETTLE_GAP_START, (v) => SETTLE_GAP_START = v],
       ['Gap between tracks while calm, hardest', 'SETTLE_GAP_END', 0.1, 2.5, 0.05, () => SETTLE_GAP_END, (v) => SETTLE_GAP_END = v],
       ['Seconds to full difficulty', 'RAMP_S', 10, 240, 1, () => RAMP_S, (v) => RAMP_S = v],
+      ['Endless phase lasts (s)', 'ENDLESS_S', 30, 900, 10, () => ENDLESS_S, (v) => ENDLESS_S = v],
+      ['Endless: top speed', 'V_MAX', 8, 20, 0.1, () => V_MAX, (v) => V_MAX = v],
+      ['Endless: warning time (s)', 'LOOK_AHEAD_MIN', 0.8, 3, 0.05, () => LOOK_AHEAD_MIN, (v) => LOOK_AHEAD_MIN = v],
+      ['Endless: clear track before switch', 'SWAP_GAP_MIN', 0.5, 2, 0.05, () => SWAP_GAP_MIN, (v) => SWAP_GAP_MIN = v],
+      ['Endless: gap between tracks', 'LANE_GAP_MIN', 0.1, 1, 0.01, () => LANE_GAP_MIN, (v) => LANE_GAP_MIN = v],
+      ['Endless: calm stretch (s)', 'SETTLE_S_MIN', 0, 3, 0.05, () => SETTLE_S_MIN, (v) => SETTLE_S_MIN = v],
+      ['Endless: calm gap between tracks', 'SETTLE_GAP_MIN', 0.1, 2, 0.05, () => SETTLE_GAP_MIN, (v) => SETTLE_GAP_MIN = v],
+      ['Endless: share of quick segments', 'QUICK_MAX', 0, 0.6, 0.01, () => QUICK_MAX, (v) => QUICK_MAX = v],
+      ['Endless: share of fake switches', 'FAKE_MAX', 0, 0.5, 0.01, () => FAKE_MAX, (v) => FAKE_MAX = v],
       ['Skill ramp starts at best (m)', 'SKILL_FROM', 0, 3000, 50, () => SKILL_FROM, (v) => SKILL_FROM = v],
       ['Skill ramp full at best (m)', 'SKILL_TO', 100, 5000, 50, () => SKILL_TO, (v) => SKILL_TO = v],
       ['Skill ramp, fastest rate (x)', 'SKILL_MAX_RATE', 1, 3, 0.05, () => SKILL_MAX_RATE, (v) => SKILL_MAX_RATE = v],
