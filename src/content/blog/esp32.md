@@ -13,6 +13,20 @@ From that point on, I wanted to try it myself practically. And now after months 
 
 I got my father's old ESP-32 dev board on 18th Dec. I was very excited to try it out, so I immediately connected it to my laptop and was immediately disappointed. The Power LED on the board didn't turn on. After probably like an hour of 'troubleshooting' I realised I just needed to wiggle the micro-usb cable near the port on the board and the light decided to finally turn on.
 
+<figure class="side">
+  <img
+    src="https://i.imgflip.com/8j6atd.jpg"
+    alt="meme depicting me experience"
+    loading="lazy"
+  >
+  <figcaption>
+    Meme via
+    <a href="https://imgflip.com/i/8j6atd">
+      Imgflip
+    </a>
+  </figcaption>
+</figure>
+
 Then came the 2nd problem, I was constantly getting Brownout detections and my uploads were failing because connections weren't being established with the processor. Now this was the thing which took the most time to get past since I thought the board could be faulty since it's old and visibly worn (even the pins are bent) or the micro-USB cable I was using could be faulty since it's actually my game controller's charging cable. But turns out again after hours of 'troubleshooting' (on the next day) that all that was wrong was the port on my laptop which I was using to attach the cable. And using a different port was the fix. 
 
 Then I got another error saying the device wasn't correctly entering download mode. This time after a single AI prompt I got the suggestion to hold the BOOT button on the board while trying to estabilish connection during the uploads and it worked. I was finally able to flash firmware on the board.
@@ -30,7 +44,10 @@ I took the example sketch <kbd>`OTAWebUpdater`</kbd> from Arduino IDE itself and
 
 I tried it and uploaded another version of firmware (with just an extra line saying `Version 2!`):
 
-```console
+<!-- <details>
+<summary>Serial Monitor Output</summary> -->
+
+```console collapse=15 title="Serial Monitor Output"
 ets Jun  8 2016 00:22:57
 
 rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
@@ -71,6 +88,8 @@ AP: **********, PASS: **********
 Web Server ready at http://esp32.local or http://192.168.4.1
 Version 2!
 ```
+
+<!-- </details> -->
 
 So it worked and thankfully I ended the day on a high note.
 

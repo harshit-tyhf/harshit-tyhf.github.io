@@ -105,7 +105,20 @@ const ogImage = new URL(shareSrc, Astro.site).toString();
       big.alt = img.alt;
       const text = img.closest('figure')?.querySelector('figcaption')?.textContent ?? img.alt;
       caption.textContent = group.length > 1 ? `${index + 1} / ${group.length}${text ? ` · ${text}` : ''}` : text;
+      fit();
     };
+
+    // The caption is as wide as the image (global.css), so a long one wraps onto more lines.
+    // Shrink the image just enough that the image and all caption lines fit on screen.
+    const fit = () => {
+      big.style.maxHeight = '';
+      for (let pass = 0; pass < 3; pass++) {
+        // each pass: a narrower image can make the caption one line taller, so measure again
+        big.style.maxHeight = `min(85vh, calc(95vh - ${(caption as HTMLElement).offsetHeight + 2}px))`;
+      }
+    };
+    big.addEventListener('load', fit);
+    window.addEventListener('resize', () => dialog.open && fit());
 
     const open = (img: HTMLImageElement) => {
       group = groupFor(img);
@@ -162,6 +175,17 @@ const ogImage = new URL(shareSrc, Astro.site).toString();
       dialog.close();
     });
   }
+
+  // Collapsible code blocks (```lang collapse): "Show all" / "Show less".
+  document.addEventListener('click', (e) => {
+    const button = (e.target as HTMLElement).closest<HTMLButtonElement>('.code-fold-toggle');
+    if (!button) return;
+    const fold = button.closest('.code-fold')!;
+    const open = fold.classList.toggle('is-open');
+    button.setAttribute('aria-expanded', String(open));
+    button.textContent = (open ? button.dataset.less : button.dataset.more) ?? '';
+    if (!open && fold.getBoundingClientRect().top < 0) fold.scrollIntoView({ block: 'start' }); // closing a long block: jump back to it
+  });
 </script>
   </body>
 </html>

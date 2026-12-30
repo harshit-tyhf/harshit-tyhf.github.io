@@ -112,6 +112,59 @@ function notUnlisted(page) {
   }
 }
 
+/**
+ * Code block extras. Add these after the language:
+ *   ```cpp collapse                 → only the first 8 lines show, with a "Show all" button
+ *   ```cpp collapse=12              → first 12 lines instead
+ *   ```cpp title="OTA sketch"       → a heading bar above the block (works with or without collapse)
+ *   ```cpp collapse title="OTA sketch"
+ * Short blocks (no more than 2 lines over the preview) aren't collapsed.
+ * The button is wired up in Base.astro; the look is in global.css (.code-box, .code-fold).
+ */
+const PREVIEW_LINES = 8;
+/** @type {import('shiki').ShikiTransformer} */
+const codeExtras = {
+  name: 'code-extras',
+  root(root) {
+    const meta = String(/** @type {any} */ (this.options.meta)?.__raw ?? '');
+    const title = meta.match(/(?:^|\s)title=(?:"([^"]*)"|'([^']*)')/)?.slice(1).find((t) => t !== undefined)?.trim();
+    const collapse = meta.match(/(?:^|\s)collapse(?:=(\d+))?(?=\s|$)/);
+    const pre = /** @type {any} */ (root.children.find((n) => n.type === 'element' && n.tagName === 'pre'));
+    if (!pre || (!title && !collapse)) return;
+
+    const code = pre.children.find((/** @type {any} */ n) => n.tagName === 'code');
+    const total = (code?.children ?? []).filter((/** @type {any} */ n) => n.type === 'element').length;
+    const preview = Number(collapse?.[1] ?? PREVIEW_LINES);
+    const fold = Boolean(collapse) && total > preview + 2;
+    if (!title && !fold) return;
+
+    const bg = String(pre.properties.style ?? '').match(/background-color:\s*([^;]+)/)?.[1] ?? '#000';
+    const more = `Show all ${total} lines`;
+    /** @type {any[]} */
+    const children = [];
+    if (title) children.push({ type: 'element', tagName: 'div', properties: { className: ['code-title'] }, children: [{ type: 'text', value: title }] });
+    if (fold) {
+      children.push(
+        { type: 'element', tagName: 'div', properties: { className: ['code-fold-body'] }, children: [pre] },
+        {
+          type: 'element',
+          tagName: 'button',
+          properties: { type: 'button', className: ['code-fold-toggle'], ariaExpanded: 'false', dataMore: more, dataLess: 'Show less' },
+          children: [{ type: 'text', value: more }],
+        },
+      );
+    } else children.push(pre);
+    root.children = [
+      {
+        type: 'element',
+        tagName: 'div',
+        properties: { className: fold ? ['code-box', 'code-fold'] : ['code-box'], style: fold ? `--code-preview: ${preview}; --code-bg: ${bg}` : undefined },
+        children,
+      },
+    ];
+  },
+};
+
 export default defineConfig({
   site: SITE,
   base: BASE,
@@ -121,7 +174,7 @@ export default defineConfig({
   markdown: {
     processor: satteri({ hastPlugins: [externalLinks] }),
     shikiConfig: {
-      transformers: [typedInput],
+      transformers: [typedInput, codeExtras],
     },
   },
 });

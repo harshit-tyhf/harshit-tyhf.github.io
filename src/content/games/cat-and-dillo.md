@@ -9,5 +9,5 @@ screenshots:
 
 links:
   - { label: Play in browser, url: /play/cat_and_dillo/index.html, kind: play }
-unlisted: true
+# unlisted: true
 ---

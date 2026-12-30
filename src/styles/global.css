@@ -220,6 +220,110 @@ a.cat:hover {
 .prose img {
   border: 1px solid var(--line);
 }
+
+/* Tables in posts: same look as code blocks (bordered, surface-coloured header and caption bar) */
+.prose table {
+  width: 100%;
+  margin-block: 1.5em;
+  border-collapse: collapse;
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+.prose caption {
+  caption-side: top;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  background: var(--surface);
+  color: var(--text-strong);
+  font-weight: 600;
+  text-align: center;
+}
+.prose th,
+.prose td {
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.prose thead th {
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.prose tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+.prose tbody td:first-child {
+  color: var(--text-strong);
+}
+@media (max-width: 600px) {
+  .prose th,
+  .prose td {
+    padding: 0.45rem 0.55rem;
+  }
+}
+
+/* Code block extras: ```lang collapse / title="…" (see astro.config.mjs) */
+.prose .code-box {
+  margin-block: 1em;
+}
+.code-box pre {
+  margin: 0;
+}
+.code-title {
+  padding: 0.45rem 1rem;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  background: var(--surface);
+  color: var(--text-strong);
+  font: 600 0.8125rem var(--font-body);
+  overflow-wrap: anywhere;
+}
+.code-fold-body {
+  position: relative;
+}
+.code-fold:not(.is-open) pre {
+  /* the preview lines plus part of the next one, so it's clear there's more */
+  max-height: calc((var(--code-preview) + 0.6) * 1lh + 1rem);
+  overflow-y: hidden;
+}
+.code-fold:not(.is-open) .code-fold-body::after {
+  content: '';
+  position: absolute;
+  inset: auto 1px 1px;
+  height: 1.25rem; /* fades only the cut-off line, not the preview */
+  background: linear-gradient(transparent, var(--code-bg));
+  pointer-events: none;
+}
+.code-fold-toggle {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--line);
+  border-top: 0;
+  background: var(--surface);
+  color: var(--accent);
+  font: 0.75rem var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+.code-fold-toggle::before {
+  content: '▾ ';
+}
+.code-fold.is-open .code-fold-toggle::before {
+  content: '▴ ';
+}
+.code-fold-toggle:hover {
+  color: var(--text-strong);
+  border-color: var(--accent);
+}
 .prose blockquote {
   margin-inline: 0;
   padding-left: 1rem;
@@ -292,12 +396,17 @@ img[data-full] {
   background: rgba(0, 0, 0, 0.85);
 }
 .lightbox img {
+  display: block;
   width: auto;
   height: auto;
   max-width: 92vw;
   max-height: 85vh;
 }
 .lightbox-caption {
+  /* As wide as the image, never wider: long captions wrap onto more lines
+     instead of stretching the box and pushing the image to one side. */
+  width: 0;
+  min-width: 100%;
   padding: 0.6rem 1rem;
   color: var(--muted);
   font-size: var(--step--1);
